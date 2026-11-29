@@ -4,11 +4,15 @@ import dev.southstar21.volum.model.RoutineItem
 import dev.southstar21.volum.model.SetEntry
 import dev.southstar21.volum.model.SetTag
 import dev.southstar21.volum.model.WorkoutEntry
+import dev.southstar21.volum.ui.session.MAX_NOTE
 import dev.southstar21.volum.ui.session.applySessionToRoutine
+import dev.southstar21.volum.ui.session.cleanNote
+import dev.southstar21.volum.ui.session.noteToRoutine
 import dev.southstar21.volum.ui.session.routineChanges
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -108,5 +112,35 @@ class SessionToRoutineTest {
         assertEquals(listOf("b"), c.removed)
         assertEquals("Adds p, q and 1 more. Removes b.", c.summary())
         assertEquals("Adds p and q.", routineChanges(items, items + listOf(item("9", "p"), item("8", "q"))).summary())
+    }
+
+    @Test fun aNoteGoesToTheItemTheEntryStandsFor() {
+        val items = listOf(item("1", "bench"), item("2", "row"), item("3", "bench"))
+        // The second bench entry is the routine's second bench item, wherever the session moved it.
+        val entries = listOf(entry("a", "row"), entry("b", "bench"), entry("c", "bench"))
+        val out = noteToRoutine(items, entries, "c", "Pause on the chest")
+        assertEquals(listOf("n-1", "n-2", "Pause on the chest"), out.map { it.note })
+        assertEquals(listOf(null, "n-2", "n-3"), noteToRoutine(items, entries, "b", null).map { it.note })
+    }
+
+    @Test fun aNoteWithNoItemToGoToOrAlreadyThereChangesNothing() {
+        val items = listOf(item("1", "bench"))
+        val entries = listOf(entry("a", "bench"), entry("b", "bench"), entry("c", "curl"))
+        assertSame(items, noteToRoutine(items, entries, "b", "Second bench"))
+        assertSame(items, noteToRoutine(items, entries, "c", "Curl only today"))
+        assertSame(items, noteToRoutine(items, entries, "a", "n-1"))
+        assertSame(items, noteToRoutine(items, entries, "gone", "Nothing"))
+    }
+
+    @Test fun anExerciseAddedToTheRoutineKeepsItsNote() {
+        val items = listOf(item("1", "bench"))
+        val out = apply(items, listOf(entry("a", "bench"), WorkoutEntry("b", "curl", "Curl", note = "Elbows still")))
+        assertEquals(listOf("n-1", "Elbows still"), out.map { it.note })
+    }
+
+    @Test fun aTypedNoteIsTrimmedCutAndEmptyIsNone() {
+        assertEquals("Belt on", cleanNote("  Belt on \n"))
+        assertNull(cleanNote("   "))
+        assertEquals(MAX_NOTE, cleanNote("x".repeat(MAX_NOTE + 50))?.length)
     }
 }

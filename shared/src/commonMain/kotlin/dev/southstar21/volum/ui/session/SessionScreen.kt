@@ -168,6 +168,16 @@ fun SessionScreen(workoutId: String) {
         if (routine != null && routineUpdate != null) { haptic(Haptic.Tap); orderPrompt = true }
         else finish(saveOrder = false)
     }
+    // A note is the exercise's, not just today's: it goes into the routine at once, so the next workout
+    // from it starts with the note whether this one is finished, left open or discarded.
+    fun saveNote(entryId: String, note: String?) {
+        val entries = latest()
+        if (entries.none { it.id == entryId && it.note != note }) return
+        val next = entries.map { if (it.id == entryId) it.copy(note = note) else it }
+        save(next)
+        val routineId = workout.routineId ?: return
+        scope.launch { repo.updateRoutineItems(routineId) { noteToRoutine(it, next, entryId, note) } }
+    }
     val library = remember(exercises) { exercises.values.filter { !it.deleted } }
     // Keyed on what the labels are made of: the exercises shown and the history (lastEntries() is the
     // same map until a completed workout changes), not on every set tapped in the active workout.
@@ -194,6 +204,7 @@ fun SessionScreen(workoutId: String) {
         onExpand = { e -> expandedId = if (expandedId == e.id) null else e.id },
         onMove = { ids -> save(reorderActive(latest(), ids)) },
         assisted = assisted,
+        onNote = { entry, text -> saveNote(entry.id, cleanNote(text)) },
     )
 
     val totalSets = workout.entries.sumOf { it.sets.size }

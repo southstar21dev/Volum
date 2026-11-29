@@ -65,8 +65,28 @@ private fun itemFromEntry(entry: WorkoutEntry, id: String): RoutineItem {
     val top = working.firstOrNull { it.done } ?: working.firstOrNull()
     val amount = if (entry.isTimed) top?.seconds ?: 0 else top?.reps ?: 0
     val fallback = if (entry.isTimed) 30 else 8
-    return RoutineItem(id, entry.exerciseId, entry.name, working.size.takeIf { it > 0 } ?: 3, amount.takeIf { it > 0 } ?: fallback)
+    return RoutineItem(id, entry.exerciseId, entry.name, working.size.takeIf { it > 0 } ?: 3, amount.takeIf { it > 0 } ?: fallback, note = entry.note)
 }
+
+/**
+ * The routine's [items] with [note] on the item the entry [entryId] stands for, matched as in
+ * [applySessionToRoutine] (the nth entry of an exercise to its nth item), so the next workout starts with
+ * it. Returns [items] itself when no item matches (an exercise added only to this session) or the item
+ * has that note already.
+ */
+fun noteToRoutine(items: List<RoutineItem>, entries: List<WorkoutEntry>, entryId: String, note: String?): List<RoutineItem> {
+    val entry = entries.firstOrNull { it.id == entryId } ?: return items
+    val nth = entries.takeWhile { it.id != entryId }.count { it.exerciseId == entry.exerciseId }
+    val item = items.filter { it.exerciseId == entry.exerciseId }.getOrNull(nth) ?: return items
+    if (item.note == note) return items
+    return items.map { if (it.id == item.id) it.copy(note = note) else it }
+}
+
+/** A typed note as stored: trimmed, at most [MAX_NOTE] characters, and null when nothing is left. */
+fun cleanNote(text: String): String? = text.trim().take(MAX_NOTE).trim().ifEmpty { null }
+
+/** Longest note the server accepts on an exercise (pb_hooks/workout_merge.js). */
+const val MAX_NOTE = 2000
 
 /** What changed between a routine's items and the [next] ones from [applySessionToRoutine]. */
 data class RoutineChanges(
