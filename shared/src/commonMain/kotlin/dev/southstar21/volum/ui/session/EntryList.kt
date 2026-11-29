@@ -334,7 +334,9 @@ private fun SetRow(index: Int, set: SetEntry, current: Boolean, timed: Boolean, 
             Column(Modifier.weight(1f).tappable(highlight = false, onClickLabel = "Edit set ${index + 1}") { actions.onEditSet(entry, set) }) {
                 if (timed && weight <= 0) {
                     Txt(if (running != null) "Holding" else "Hold", size = T.Small, weight = Semibold, color = if (running != null) c.accent else c.mute)
-                    if (running != null && (set.seconds ?: 0) > 0) Mute("Last ${formatSeconds(set.seconds ?: 0)}", size = T.Micro)
+                    // The set's own seconds: copied from last time, but for a lift never done before only a
+                    // starting 30 s or the routine's target, so it's the target, not what was held before.
+                    if (running != null && (set.seconds ?: 0) > 0) Mute("Target ${formatSeconds(set.seconds ?: 0)}", size = T.Micro)
                 } else {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Txt(formatWeightValue(weight), size = T.Heading, weight = ExtraBold, tracking = (-0.02).em, tabular = true)
