@@ -195,10 +195,12 @@ fun ActiveEntryCard(
                     else -> Mute("$doneCount of ${entry.sets.size} sets" + (lastLabel?.let { ", last $it" } ?: ""), size = T.Small, maxLines = 1)
                 }
                 // Folded, the note is one quiet line; opened, it sits full width above the sets.
-                if (!entry.isSkipped && !expanded && note != null) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Note, c.accent, size = 13.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Mute(note, size = T.Small, maxLines = 1)
+                if (!entry.isSkipped && !expanded && note != null) {
+                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Note, c.accent, size = 13.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Mute(note, size = T.Small, maxLines = 1)
+                    }
                 }
             }
             SmallCircleButton(Icons.More, "More options for ${entry.name}", iconSize = 18.dp) { actions.onMenu(entry) }

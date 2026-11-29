@@ -65,7 +65,9 @@ private fun itemFromEntry(entry: WorkoutEntry, id: String): RoutineItem {
     val top = working.firstOrNull { it.done } ?: working.firstOrNull()
     val amount = if (entry.isTimed) top?.seconds ?: 0 else top?.reps ?: 0
     val fallback = if (entry.isTimed) 30 else 8
-    return RoutineItem(id, entry.exerciseId, entry.name, working.size.takeIf { it > 0 } ?: 3, amount.takeIf { it > 0 } ?: fallback, note = entry.note)
+    return RoutineItem(
+        id, entry.exerciseId, entry.name, working.size.takeIf { it > 0 } ?: 3, amount.takeIf { it > 0 } ?: fallback, note = entry.note,
+    )
 }
 
 /**

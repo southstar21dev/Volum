@@ -500,11 +500,17 @@ class RepositoryTest {
         val store = newStore()
         val repo = Repository(store, OWNER)
         val writes = countWrites(repo)
-        val legs = Routine(id = "r1", owner = OWNER, name = "Legs", items = listOf(item("i1", "e1", "Squat"), item("i2", "e2", "Lunge")), updatedAt = T0)
+        val legs = Routine(
+            id = "r1", owner = OWNER, name = "Legs",
+            items = listOf(item("i1", "e1", "Squat"), item("i2", "e2", "Lunge")), updatedAt = T0,
+        )
         val theirs = Routine(id = "pr", owner = PARTNER, name = "Arms", items = listOf(item("j1", "e1", "Squat")), updatedAt = T0)
-        val archived = Routine(id = "r2", owner = OWNER, name = "Old", items = listOf(item("k1", "e1", "Squat")), updatedAt = T0, deleted = true)
+        val archived = Routine(
+            id = "r2", owner = OWNER, name = "Old", items = listOf(item("k1", "e1", "Squat")), updatedAt = T0, deleted = true,
+        )
         store.transaction { listOf(legs, theirs, archived).forEach { putRoutine(it) } }
-        fun noteOn(id: String, note: String): (List<RoutineItem>) -> List<RoutineItem> = { items -> items.map { if (it.id == id) it.copy(note = note) else it } }
+        fun noteOn(id: String, note: String): (List<RoutineItem>) -> List<RoutineItem> =
+            { items -> items.map { if (it.id == id) it.copy(note = note) else it } }
 
         // Two edits made from the same screen state: the second reads what the first wrote.
         repo.updateRoutineItems("r1", noteOn("i1", "Belt on"))
