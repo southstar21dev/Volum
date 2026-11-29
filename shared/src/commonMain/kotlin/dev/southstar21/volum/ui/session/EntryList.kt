@@ -6,6 +6,19 @@ import dev.southstar21.volum.ui.theme.T
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import dev.southstar21.volum.ui.components.BareField
+import dev.southstar21.volum.ui.components.TextButton
 import androidx.compose.ui.graphics.graphicsLayer
 import dev.southstar21.volum.ui.theme.Durations
 import dev.southstar21.volum.ui.theme.Springs
@@ -131,6 +144,8 @@ data class EntryActions(
     val onMove: ((List<String>) -> Unit)? = null,
     /** The lifts tracked as assisted: their weight is help, labelled as such. */
     val assisted: Set<String> = emptySet(),
+    /** The entry's note as typed (see cleanNote); null where the notes can only be read (a partner's session). */
+    val onNote: ((entry: WorkoutEntry, text: String) -> Unit)? = null,
 )
 
 /** An exercise in progress: its sets, with the current one raised and its −/+ nudges. */
@@ -151,6 +166,17 @@ fun ActiveEntryCard(
     val c = Volum.colors
     val doneCount = entry.sets.count { it.done }
     val current = entry.sets.indexOfFirst { !it.done }
+    val note = entry.note?.trim()?.takeIf { it.isNotEmpty() }
+    // The note being typed, in place of the note: started from it, saved when done or when the field loses focus.
+    var editing by rememberSaveable(entry.id) { mutableStateOf(false) }
+    var draft by rememberSaveable(entry.id) { mutableStateOf("") }
+    val onNote = actions.onNote
+    fun startNote() { draft = note.orEmpty(); editing = true }
+    fun saveNote() {
+        if (!editing) return
+        editing = false
+        onNote?.invoke(entry, draft)
+    }
     GlassCard(modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 10.dp)) {
       Column(Modifier.fillMaxWidth().then(if (entry.isSkipped) Modifier.alpha(0.55f) else Modifier)) {
         val gap by androidx.compose.animation.core.animateDpAsState(if (expanded) 10.dp else 0.dp, Springs.settle(), label = "header gap")
@@ -168,8 +194,14 @@ fun ActiveEntryCard(
                     }
                     else -> Mute("$doneCount of ${entry.sets.size} sets" + (lastLabel?.let { ", last $it" } ?: ""), size = T.Small, maxLines = 1)
                 }
-                // The routine's note for this exercise: one quiet line, the whole note once opened.
-                if (!entry.isSkipped) entry.note?.trim()?.takeIf { it.isNotEmpty() }?.let { Mute(it, size = T.Small, maxLines = if (expanded) 3 else 1) }
+                // Folded, the note is one quiet line; opened, it sits full width above the sets.
+                if (!entry.isSkipped && !expanded && note != null) {
+                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Note, c.accent, size = 13.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Mute(note, size = T.Small, maxLines = 1)
+                    }
+                }
             }
             SmallCircleButton(Icons.More, "More options for ${entry.name}", iconSize = 18.dp) { actions.onMenu(entry) }
             AnimatedVisibility(!expanded, enter = fadeIn() + androidx.compose.animation.expandHorizontally(), exit = fadeOut() + androidx.compose.animation.shrinkHorizontally()) {
@@ -182,22 +214,88 @@ fun ActiveEntryCard(
             exit = fadeOut(tween(Durations.Exit)) + shrinkVertically(Springs.settle(), shrinkTowards = Alignment.Top),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                when {
+                    editing && onNote != null -> NoteField(entry.name, draft, { draft = it }, ::saveNote)
+                    note != null -> NoteStrip(note, onEdit = if (onNote != null) ({ startNote() }) else null)
+                }
                 entry.sets.forEachIndexed { i, set ->
                     androidx.compose.runtime.key(set.id) { SetRow(i, set, i == current, entry.isTimed, preferred, entry, actions) }
                 }
-                Row(
-                    // Not debounced: two quick taps are two sets, like the steppers.
-                    Modifier.fillMaxWidth().height(44.dp).tappable(debounce = false) { haptic(Haptic.Tap); actions.onAddSet(entry) },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Plus, c.accent, size = 16.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Txt("Add set", size = T.Label, weight = Bold, color = c.accent)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        // Not debounced: two quick taps are two sets, like the steppers.
+                        Modifier.weight(1f).height(44.dp).tappable(debounce = false) { haptic(Haptic.Tap); actions.onAddSet(entry) },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Plus, c.accent, size = 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Txt("Add set", size = T.Label, weight = Bold, color = c.accent)
+                    }
+                    if (onNote != null && note == null && !editing) {
+                        Box(Modifier.width(1.dp).height(20.dp).background(c.line))
+                        Row(
+                            Modifier.weight(1f).height(44.dp).tappable(onClickLabel = "Add a note to ${entry.name}") { startNote() },
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Note, c.accent, size = 16.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Txt("Add note", size = T.Label, weight = Bold, color = c.accent)
+                        }
+                    }
                 }
             }
         }
       }
+    }
+}
+
+/** An exercise's note, full width above its sets; tapping it edits it where [onEdit] is given. */
+@Composable
+private fun NoteStrip(note: String, onEdit: (() -> Unit)?) {
+    val c = Volum.colors
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().milky(shape)
+            .then(if (onEdit != null) Modifier.tappable(highlight = false, onClickLabel = "Edit note") { onEdit() } else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(Icons.Note, c.accent, Modifier.padding(top = 2.dp), size = 15.dp)
+        Spacer(Modifier.width(8.dp))
+        Txt(note, size = T.Small, color = c.ink)
+    }
+}
+
+/** The note being typed for [name]'s exercise: saved by Done, the keyboard's action or leaving the field. */
+@Composable
+private fun NoteField(name: String, text: String, onText: (String) -> Unit, onSave: () -> Unit) {
+    val c = Volum.colors
+    val shape = RoundedCornerShape(16.dp)
+    val focus = remember { FocusRequester() }
+    // Only a field that had focus can lose it: the first report, before the request lands, is not a leave.
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column {
+        BareField(
+            text,
+            { onText(it.take(MAX_NOTE)) },
+            Modifier.fillMaxWidth().milky(shape).border(1.5.dp, c.accent, shape).padding(horizontal = 12.dp, vertical = 11.dp)
+                .focusRequester(focus)
+                .onFocusChanged { if (it.isFocused) focused = true else if (focused) onSave() },
+            placeholder = "Cues, or how it felt",
+            size = T.Label,
+            weight = FontWeight.Normal,
+            imeAction = ImeAction.Done,
+            onDone = onSave,
+            singleLine = false,
+            label = "Note for $name",
+        )
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Mute("Shows next time too.", Modifier.weight(1f), size = T.Caption)
+            TextButton("Done", size = T.Label, onClick = onSave)
+        }
     }
 }
 
@@ -238,7 +336,9 @@ private fun SetRow(index: Int, set: SetEntry, current: Boolean, timed: Boolean, 
             Column(Modifier.weight(1f).tappable(highlight = false, onClickLabel = "Edit set ${index + 1}") { actions.onEditSet(entry, set) }) {
                 if (timed && weight <= 0) {
                     Txt(if (running != null) "Holding" else "Hold", size = T.Small, weight = Semibold, color = if (running != null) c.accent else c.mute)
-                    if (running != null && (set.seconds ?: 0) > 0) Mute("Last ${formatSeconds(set.seconds ?: 0)}", size = T.Micro)
+                    // The set's own seconds: copied from last time, but for a lift never done before only a
+                    // starting 30 s or the routine's target, so it's the target, not what was held before.
+                    if (running != null && (set.seconds ?: 0) > 0) Mute("Target ${formatSeconds(set.seconds ?: 0)}", size = T.Micro)
                 } else {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Txt(formatWeightValue(weight), size = T.Heading, weight = ExtraBold, tracking = (-0.02).em, tabular = true)

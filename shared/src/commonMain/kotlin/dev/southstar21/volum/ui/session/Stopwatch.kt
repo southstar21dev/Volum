@@ -243,7 +243,7 @@ private fun rememberSeconds(elapsed: LongState): Int {
 
 /**
  * The current timed set's stopwatch. Idle ([elapsed] null): a Start button. Running: a bar filling
- * toward [target] seconds (last time's hold) that turns to the accent gel once it's beaten, and Stop,
+ * toward [target] seconds (the set's own, last time's hold when there was one) that turns to the accent gel once it's beaten, and Stop,
  * which logs the hold and ticks the set off. [elapsed] is the set's [rememberElapsed].
  */
 @Composable
@@ -264,7 +264,7 @@ fun HoldTimer(setId: String, elapsed: LongState?, target: Int, onLog: (seconds: 
     // Recomposes once a second; the bar below reads the frames as it draws.
     val seconds = rememberSeconds(elapsed)
     val beaten = target > 0 && seconds >= target
-    // A double pulse as the hold passes last time's, and a tiny tick every ten seconds before and
+    // A double pulse as the hold passes the target, and a tiny tick every ten seconds before and
     // after, so you can feel the time go by without looking. Only for changes seen while on screen:
     // a card folded and opened again doesn't replay where the hold already is.
     LaunchedEffect(elapsed, target) {

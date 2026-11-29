@@ -156,6 +156,24 @@ class Repository(
         return record
     }
 
+    /**
+     * Applies [change] to the items of one of the user's routines, read and written in one store
+     * transaction so quick edits in a row build on each other. Nothing is written when [change] returns
+     * the same items, or for a partner's or deleted routine.
+     */
+    suspend fun updateRoutineItems(id: String, change: (List<RoutineItem>) -> List<RoutineItem>) {
+        val changed = store.transaction {
+            val existing = routines[id]?.takeIf { it.owner == owner && !it.deleted } ?: return@transaction false
+            val items = change(existing.items)
+            if (items == existing.items) return@transaction false
+            val record = existing.copy(items = items, updatedAt = nowIso(), updated = null)
+            putRoutine(record)
+            queue(Collection.Routines, record.id, payload(Routine.serializer(), record), isNew = false)
+            true
+        }
+        if (changed) announce()
+    }
+
     suspend fun deleteRoutine(id: String) {
         val deleted = store.transaction {
             val existing = routines[id]?.takeIf { it.owner == owner } ?: return@transaction false
@@ -388,15 +406,16 @@ class Repository(
             WorkoutEntry(id = newId(), exerciseId = item.exerciseId, name = item.name, note = item.note, timed = timed, sets = sets)
         }
 
-    /** An exercise added mid-workout: last time's sets, or 3 × 8 (3 × 30 s) for a first time. */
+    /** An exercise added mid-workout: last time's sets and note, or 3 × 8 (3 × 30 s) for a first time. */
     fun buildAddedEntry(exerciseId: String, name: String, timed: Boolean, preferred: WeightUnit, fromHistory: Boolean): WorkoutEntry {
-        val source = if (fromHistory) lastEntryFor(exerciseId)?.sets?.filter { it.done && it.tag != SetTag.Warmup }.orEmpty() else emptyList()
+        val last = if (fromHistory) lastEntryFor(exerciseId) else null
+        val source = last?.sets?.filter { it.done && it.tag != SetTag.Warmup }.orEmpty()
         val sets = if (source.isNotEmpty()) {
             source.map { SetEntry(id = newId(), weight = it.weight, unit = it.unit, reps = if (timed) 0 else it.reps, seconds = if (timed) it.seconds ?: 30 else null) }
         } else {
             List(3) { SetEntry(id = newId(), weight = 0.0, unit = preferred, reps = if (timed) 0 else 8, seconds = if (timed) 30 else null) }
         }
-        return WorkoutEntry(id = newId(), exerciseId = exerciseId, name = name, timed = timed, sets = sets)
+        return WorkoutEntry(id = newId(), exerciseId = exerciseId, name = name, note = last?.note, timed = timed, sets = sets)
     }
 }
 

@@ -12,6 +12,7 @@ import dev.southstar21.volum.model.Exercise
 import dev.southstar21.volum.model.Routine
 import dev.southstar21.volum.model.RoutineItem
 import dev.southstar21.volum.model.SetEntry
+import dev.southstar21.volum.model.WeightUnit
 import dev.southstar21.volum.model.Workout
 import dev.southstar21.volum.model.WorkoutEntry
 import dev.southstar21.volum.model.WorkoutStatus
@@ -493,6 +494,56 @@ class RepositoryTest {
         assertEquals(theirLift, store.exercises.value["pe"])
         assertTrue(store.outbox.value.isEmpty())
         assertEquals(0, writes())
+    }
+
+    @Test fun quickRoutineItemEditsBuildOnEachOtherAndSkipWhatTheyMayNotTouch() = runTest {
+        val store = newStore()
+        val repo = Repository(store, OWNER)
+        val writes = countWrites(repo)
+        val legs = Routine(
+            id = "r1", owner = OWNER, name = "Legs",
+            items = listOf(item("i1", "e1", "Squat"), item("i2", "e2", "Lunge")), updatedAt = T0,
+        )
+        val theirs = Routine(id = "pr", owner = PARTNER, name = "Arms", items = listOf(item("j1", "e1", "Squat")), updatedAt = T0)
+        val archived = Routine(
+            id = "r2", owner = OWNER, name = "Old", items = listOf(item("k1", "e1", "Squat")), updatedAt = T0, deleted = true,
+        )
+        store.transaction { listOf(legs, theirs, archived).forEach { putRoutine(it) } }
+        fun noteOn(id: String, note: String): (List<RoutineItem>) -> List<RoutineItem> =
+            { items -> items.map { if (it.id == id) it.copy(note = note) else it } }
+
+        // Two edits made from the same screen state: the second reads what the first wrote.
+        repo.updateRoutineItems("r1", noteOn("i1", "Belt on"))
+        repo.updateRoutineItems("r1", noteOn("i2", "Long steps"))
+        repo.updateRoutineItems("r1") { it }
+        repo.updateRoutineItems("pr", noteOn("j1", "Mine now"))
+        repo.updateRoutineItems("r2", noteOn("k1", "Back from the dead"))
+        repo.updateRoutineItems("missing", noteOn("x", "Nothing"))
+        runCurrent()
+
+        assertEquals(listOf("Belt on", "Long steps"), store.routines.value.getValue("r1").items.map { it.note })
+        assertEquals(theirs, store.routines.value["pr"])
+        assertEquals(archived, store.routines.value["r2"])
+        assertEquals(listOf("r1"), store.outbox.value.map { it.recordId }.distinct())
+        val queued = store.queued("r1")["items"]!!.jsonArray.map { it.jsonObject["note"]?.jsonPrimitive?.content }
+        assertEquals(listOf("Belt on", "Long steps"), queued)
+        assertEquals(2, writes())
+    }
+
+    @Test fun anExerciseAddedFromTheLibraryBringsItsLastNote() = runTest {
+        val store = newStore()
+        val repo = Repository(store, OWNER)
+        val done = SetEntry(id = "s1", weight = 60.0, reps = 8, done = true)
+        val last = Workout(
+            id = "w1", owner = OWNER, routineName = "Legs", startedAt = T0, finishedAt = T0, status = WorkoutStatus.Completed,
+            entries = listOf(WorkoutEntry(id = "a", exerciseId = "e1", name = "Squat", note = "Belt on", sets = listOf(done))),
+            updatedAt = T0,
+        )
+        store.transaction { putWorkout(last) }
+
+        assertEquals("Belt on", repo.buildAddedEntry("e1", "Squat", timed = false, preferred = WeightUnit.Kg, fromHistory = true).note)
+        assertNull(repo.buildAddedEntry("e1", "Squat", timed = false, preferred = WeightUnit.Kg, fromHistory = false).note)
+        assertNull(repo.buildAddedEntry("e2", "Lunge", timed = false, preferred = WeightUnit.Kg, fromHistory = true).note)
     }
 
     // ---- Names --------------------------------------------------------------------------------
